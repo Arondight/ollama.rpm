@@ -1,0 +1,143 @@
+%global debug_package %{nil}
+# The bundled libraries are prebuilt, pre-stripped upstream artifacts, including
+# NVIDIA's proprietary CUDA runtime. The default rpmbuild post-install passes
+# (brp-strip, brp-strip-comment-note) rewrite ELF files, which would modify
+# NVIDIA's libraries and break the CUDA EULA redistribution posture this
+# package relies on. Disable them; the rpath check is done explicitly below.
+%global __os_install_post %{nil}
+%global __provides_exclude_from ^%{_prefix}/lib/ollama/.*$
+%global __requires_exclude_from ^%{_prefix}/lib/ollama/.*$
+
+Name:           ollama
+Version:        @VERSION@
+# One NVR per upstream version; a forced rebuild replaces the GitHub release
+# assets under the same NVR rather than publishing a new revision.
+Release:        1%{?dist}
+Summary:        Local LLM runner and API server
+
+# The aggregate is not purely MIT: the bundled GPU runtime libraries (e.g. the
+# NVIDIA CUDA runtime) are proprietary / under their own terms. See NOTICE and
+# the NVIDIA-CUDA-EULA.pdf license file shipped with the main package.
+License:        MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND GPL-3.0-or-later WITH GCC-exception-3.1 AND LicenseRef-NVIDIA-CUDA-EULA
+URL:            https://github.com/ollama/ollama
+@SOURCES@
+
+BuildRequires:  zstd
+BuildRequires:  tar
+BuildRequires:  systemd-rpm-macros
+# Used by the RUNPATH normalization in %%install (grep/dd/cut/find).
+BuildRequires:  coreutils
+BuildRequires:  findutils
+BuildRequires:  grep
+%{?systemd_requires}
+ExclusiveArch:  @EXCLUSIVEARCH@
+
+# Runtime deps of the bundled backends under lib/ollama are excluded from auto-
+# generation (they are private/bundled). glibc is pulled in by bin/ollama's
+# auto-requires; the C++/GCC runtimes used by the bundled llama.cpp/CUDA modules
+# are required explicitly so the package does not depend on bin/ollama's current
+# NEEDED entries. The Vulkan backend additionally needs the system Vulkan
+# loader. The NVIDIA driver (libcuda.so.1) is intentionally NOT required: it is
+# installed out-of-band with the driver.
+Requires:       libstdc++
+Requires:       libgcc
+Requires:       vulkan-loader
+
+%description
+Ollama runs large language models locally and exposes a command-line interface
+and local API server.
+
+This is an unofficial community package. It bundles GPU runtime libraries
+(e.g. NVIDIA CUDA) that are proprietary and licensed under their own terms,
+not the MIT License, plus third-party components under Apache-2.0, BSD, ISC,
+and GPLv3-with-GCC-exception terms. See the NOTICE and the license files
+shipped with this package.
+
+%prep
+%setup -q -T -c -n %{name}-%{version}
+@PREP_EXTRACT@
+cp -p %{_sourcedir}/LICENSE LICENSE
+cp -p %{_sourcedir}/README.md README.md
+cp -p %{_sourcedir}/NVIDIA-CUDA-EULA.pdf NVIDIA-CUDA-EULA.pdf
+cp -p %{_sourcedir}/GPL-3.0.txt GPL-3.0.txt
+cp -p %{_sourcedir}/GCC-RUNTIME-LIBRARY-EXCEPTION.txt GCC-RUNTIME-LIBRARY-EXCEPTION.txt
+cp -p %{_sourcedir}/NOTICE NOTICE
+cp -p %{_sourcedir}/ROCM-LICENSES.txt ROCM-LICENSES.txt
+cp -p %{_sourcedir}/MLX-LICENSES.txt MLX-LICENSES.txt
+cp -p %{_sourcedir}/NVIDIA-cuDNN-SLA.txt NVIDIA-cuDNN-SLA.txt
+cp -p %{_sourcedir}/ollama.service ollama.service
+@COPY_LICENSES@
+
+%install
+install -Dpm0755 bin/ollama %{buildroot}%{_bindir}/ollama
+install -d %{buildroot}%{_prefix}/lib
+cp -a lib/ollama %{buildroot}%{_prefix}/lib/
+# Vendor unit only. Admin drop-ins under /etc/systemd/system/ollama.service.d
+# are NOT owned or touched by this package, so user settings survive upgrades.
+install -Dpm0644 ollama.service %{buildroot}%{_unitdir}/ollama.service
+# Supplements: copy only their NEW files from their own staging dirs. Base content
+# above is pure base; shared paths stay base-owned, so no package conflicts arise.
+@INSTALL_SUPPS@
+# Compliance: libnvfatbin is not listed as redistributable in the NVIDIA CUDA
+# EULA (Attachment A); exclude it by name wherever it appears (not tied to a
+# specific backend dir). No bundled library links against it.
+find %{buildroot}%{_prefix}/lib/ollama -name 'libnvfatbin.so*' -delete
+# Upstream binaries can include build-host RUNPATH entries such as
+# "$ORIGIN:/build/llama-server-cpu/bin:" (llama.cpp) and
+# "$ORIGIN:/opt/rocm-<version>/lib" (ROCm). Terminate the dynamic-string entry
+# after "$ORIGIN" so check-rpaths only sees the valid sibling-library lookup
+# path. Only files containing those exact prefixed strings are patched, so
+# NVIDIA's proprietary libraries remain byte-for-byte unmodified (NVIDIA CUDA
+# EULA Linux redistribution term).
+find %{buildroot}%{_prefix}/lib/ollama -type f \( -name '*.so*' -o -perm -u+x \) -exec sh -c '
+for file; do
+  offsets="$(LC_ALL=C grep -aobF ":/build/llama-server-cpu/bin:" "$file" 2>/dev/null | cut -d: -f1 || true)"
+  for offset in $offsets; do
+    printf "\000" | dd of="$file" bs=1 seek="$offset" count=1 conv=notrunc status=none
+  done
+  # "$ORIGIN" is 7 bytes; null the colon that starts the absolute ROCm path.
+  offsets="$(LC_ALL=C grep -aobF "\$ORIGIN:/opt/rocm-" "$file" 2>/dev/null | cut -d: -f1 || true)"
+  for offset in $offsets; do
+    printf "\000" | dd of="$file" bs=1 seek="$((offset + 7))" count=1 conv=notrunc status=none
+  done
+done
+' sh {} +
+# The standard rpath check normally runs inside %%__os_install_post, which is
+# disabled at the top of this spec to keep NVIDIA's libraries unmodified.
+if [ -x /usr/lib/rpm/check-rpaths ]; then
+  RPM_BUILD_ROOT=%{buildroot} /usr/lib/rpm/check-rpaths
+fi
+
+%check
+%{buildroot}%{_bindir}/ollama --version >/dev/null
+
+# No default enablement/start: the admin manages the service. On upgrade we only
+# restart it if it is already running (try-restart), preserving the admin's
+# enablement and any /etc drop-in overrides.
+%post
+systemctl daemon-reload >/dev/null 2>&1 || :
+
+%preun
+if [ "$1" -eq 0 ]; then
+  # Package removal: stop and disable the service so a later reinstall starts
+  # from the documented default (not enabled); /etc overrides are left untouched.
+  systemctl --no-reload disable --now ollama.service >/dev/null 2>&1 || :
+fi
+
+%postun
+systemctl daemon-reload >/dev/null 2>&1 || :
+if [ "$1" -ge 1 ]; then
+  # Upgrade: restart only if running so it picks up the new binary.
+  systemctl try-restart ollama.service >/dev/null 2>&1 || :
+fi
+
+%files
+%license LICENSE NVIDIA-CUDA-EULA.pdf GPL-3.0.txt GCC-RUNTIME-LIBRARY-EXCEPTION.txt
+%doc README.md NOTICE
+%{_unitdir}/ollama.service
+@FILES@
+
+@SUBPACKAGES@
+
+%changelog
+@CHANGELOG@

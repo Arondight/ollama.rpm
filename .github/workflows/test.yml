@@ -1,0 +1,41 @@
+name: Lint and tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: quay.io/centos/centos:stream10
+    steps:
+      # Install git before checkout (the base image has no git), plus the
+      # toolchain used by the offline test suite, and pinned lint binaries.
+      - name: Install test tooling
+        run: |
+          # The minimal CentOS images already provide coreutils-single and
+          # curl-minimal, which supply the commands used by the tests.
+          dnf install -y rpm-build systemd-rpm-macros zstd tar gzip xz \
+            findutils grep gawk git-core jq gcc cpio binutils
+          curl -fsSL --retry 5 --retry-delay 2 --connect-timeout 10 --max-time 120 -o /tmp/shellcheck.tar.xz \
+            https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz
+          tar -xJf /tmp/shellcheck.tar.xz -C /tmp
+          install -m 0755 /tmp/shellcheck-v0.10.0/shellcheck /usr/local/bin/shellcheck
+          curl -fsSL --retry 5 --retry-delay 2 --connect-timeout 10 --max-time 120 -o /tmp/shfmt \
+            https://github.com/mvdan/sh/releases/download/v3.10.0/shfmt_v3.10.0_linux_amd64
+          install -m 0755 /tmp/shfmt /usr/local/bin/shfmt
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: shellcheck
+        run: shellcheck -x scripts/*.sh tests/*.sh
+
+      - name: shfmt
+        run: shfmt -d -i 2 -ci scripts tests
+
+      - name: Offline packaging tests
+        run: bash tests/run.sh

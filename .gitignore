@@ -1,0 +1,11 @@
+# Local build artifacts
+rpmbuild/
+dist/
+*.rpm
+*.tar.zst
+*.part
+.ollama-source-version
+
+# Editor/OS
+*.swp
+.DS_Store

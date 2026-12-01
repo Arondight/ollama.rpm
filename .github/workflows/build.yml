@@ -1,0 +1,294 @@
+name: Build Ollama RPMs
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Ollama version to build (e.g. 0.40.19). Leave empty for latest."
+        required: false
+        type: string
+      force:
+        description: "Rebuild even if a release for this version already exists."
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ollama.rpm
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM_REPO: ollama/ollama
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      should_build: ${{ steps.gate.outputs.should_build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Inputs are passed via env (not interpolated into the shell) to avoid
+      # script-injection through workflow_dispatch inputs. GH_TOKEN raises the
+      # GitHub API rate limit for the release lookup.
+      - name: Determine version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            version="$INPUT_VERSION"
+          else
+            version="$(bash scripts/latest-version.sh)"
+          fi
+          version="${version#v}"
+          if ! [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "Invalid version: '$version' (expected digits and dots, e.g. 0.40.19)" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building version: $version"
+
+      - name: Check whether this version is already released
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_FORCE: ${{ inputs.force }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Distinguish a real 404 from a transient API failure. Treating every
+          # gh/network error as "not released" would make the release job delete
+          # and replace an existing published release.
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION"
+          body="$RUNNER_TEMP/release.json"
+          status="$(curl -sS --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 30 \
+            -o "$body" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "$api")"
+          case "$status" in
+            200)
+              # A draft is the residue of a previous failed upload: rebuild and
+              # replace it rather than treating it as a completed release.
+              is_draft="$(jq -r '.draft' "$body")"
+              if [ "$is_draft" = "true" ]; then
+                echo "should_build=true" >> "$GITHUB_OUTPUT"
+                echo "Draft release v$VERSION will be replaced."
+              elif [ "$INPUT_FORCE" = "true" ]; then
+                echo "should_build=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "should_build=false" >> "$GITHUB_OUTPUT"
+                echo "Release v$VERSION already exists; skipping."
+              fi
+              ;;
+            404)
+              echo "should_build=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "ERROR: GitHub API returned HTTP $status for release v$VERSION:" >&2
+              cat "$body" >&2 || true
+              exit 1
+              ;;
+          esac
+
+  # Record the changelog before building so the release tag and the sources used
+  # for the RPMs both point at a commit that already contains the current entry.
+  # If a later build fails, the entry remains as a build record and is reused on
+  # the next attempt; this is preferable to a tag whose changelog is one release
+  # behind.
+  prepare:
+    needs: check-version
+    if: needs.check-version.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.record.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Record changelog
+        id: record
+        env:
+          VERSION: ${{ needs.check-version.outputs.version }}
+        run: |
+          set -euo pipefail
+          bash scripts/record-changelog.sh "$VERSION"
+          if [ -z "$(git status --porcelain -- changelog)" ]; then
+            echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add changelog
+          git commit -m "changelog: build with Ollama v${VERSION}"
+          # The checkout may be detached, and another push may land before this
+          # job finishes; rebase and push an explicit branch ref.
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Each target builds its RPMs natively in the real distro container (correct
+  # .el9 / .el10 dist tag). Only that arch's sources are fetched, so no giant
+  # all-arch SRPM needs to be built or shuttled between jobs. The release
+  # publishes only the RPMs (plus checksums).
+  build:
+    needs: [check-version, prepare]
+    if: needs.check-version.outputs.should_build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dist: el9
+            image: quay.io/centos/centos:stream9
+            srcarch: amd64
+            arch: x86_64
+            runner: ubuntu-latest
+          - dist: el9
+            image: quay.io/centos/centos:stream9
+            srcarch: arm64
+            arch: aarch64
+            runner: ubuntu-24.04-arm
+          - dist: el10
+            image: quay.io/centos/centos:stream10
+            srcarch: amd64
+            arch: x86_64
+            runner: ubuntu-latest
+          - dist: el10
+            image: quay.io/centos/centos:stream10
+            srcarch: arm64
+            arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ${{ matrix.image }}
+      # Mount the runner's large /mnt when present. The runner temp path cannot
+      # be used here (the runner context is unavailable in container options),
+      # so the build falls back to the container's /tmp when /mnt is smaller.
+      options: -v /mnt:/mnt
+    env:
+      VERSION: ${{ needs.check-version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Install build tooling
+        # The minimal CentOS images already provide coreutils-single and
+        # curl-minimal, which supply the commands used here; installing the full
+        # coreutils/curl packages would only force a conflicting replacement.
+        run: dnf install -y rpm-build systemd-rpm-macros zstd tar gzip findutils grep gawk git-core jq
+
+      - name: Choose scratch directory
+        id: scratch
+        run: |
+          base=/tmp
+          base_avail="$(df -Pk "$base" | awk 'NR==2{print $4}')"
+          if [ -d /mnt ] && [ -w /mnt ]; then
+            mnt_avail="$(df -Pk /mnt | awk 'NR==2{print $4}')"
+            if [ "${mnt_avail:-0}" -gt "${base_avail:-0}" ]; then
+              base=/mnt
+            fi
+          fi
+          scratch="$base/ollama-rpmbuild"
+          mkdir -p "$scratch"
+          echo "topdir=$scratch" >> "$GITHUB_OUTPUT"
+          echo "artifact_dir=$scratch/dist" >> "$GITHUB_OUTPUT"
+          df -h "$scratch"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+
+      - name: Fetch sources and build RPMs
+        run: bash scripts/build.sh --arch "${{ matrix.srcarch }}" --rpm-only --topdir "${{ steps.scratch.outputs.topdir }}" "$VERSION"
+
+      - name: Collect RPMs and checksums
+        env:
+          CI_TOPDIR: ${{ steps.scratch.outputs.topdir }}
+          ARTIFACT_DIR: ${{ steps.scratch.outputs.artifact_dir }}
+        run: |
+          mkdir -p "$ARTIFACT_DIR"
+          find "$CI_TOPDIR/RPMS" -name '*.rpm' -exec cp -v {} "$ARTIFACT_DIR/" \;
+          (cd "$ARTIFACT_DIR" && sha256sum ./*.rpm > "SHA256SUMS-${{ matrix.dist }}-${{ matrix.arch }}.txt")
+
+      - name: Upload RPM artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rpms-${{ matrix.dist }}-${{ matrix.arch }}
+          path: ${{ steps.scratch.outputs.artifact_dir }}/
+          retention-days: 7
+          if-no-files-found: error
+
+  # Publishing is atomic: create a draft, upload every asset, then flip it to
+  # published. A failure deletes the draft, so a partial release can never block
+  # the next scheduled run.
+  release:
+    needs: [check-version, prepare, build]
+    if: needs.check-version.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check-version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+
+      - name: Choose scratch directory
+        id: scratch
+        run: |
+          if [ -d /mnt ] && [ -w /mnt ]; then
+            base=/mnt
+          else
+            base="$RUNNER_TEMP"
+          fi
+          dir="$base/ollama-release"
+          mkdir -p "$dir"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Download built RPMs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: rpms-*
+          path: ${{ steps.scratch.outputs.dir }}/dist
+          merge-multiple: true
+
+      - name: Generate release notes
+        run: bash scripts/release-notes.sh "$VERSION" > "${{ steps.scratch.outputs.dir }}/notes.md"
+
+      - name: Remove any existing release, draft, or tag
+        run: |
+          gh release delete "v${VERSION}" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          git push origin ":refs/tags/v${VERSION}" || true
+
+      - name: Create draft release
+        run: |
+          gh release create "v${VERSION}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --target "$(git rev-parse HEAD)" \
+            --title "Ollama v${VERSION}" \
+            --notes-file "${{ steps.scratch.outputs.dir }}/notes.md"
+
+      - name: Upload RPMs and checksums
+        run: |
+          gh release upload "v${VERSION}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber \
+            "${{ steps.scratch.outputs.dir }}/dist"/*.rpm \
+            "${{ steps.scratch.outputs.dir }}/dist"/SHA256SUMS-*.txt
+
+      - name: Publish release
+        run: gh release edit "v${VERSION}" --repo "$GITHUB_REPOSITORY" --draft=false
+
+      - name: Delete failed draft
+        if: failure()
+        run: gh release delete "v${VERSION}" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
