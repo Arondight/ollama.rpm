@@ -2,7 +2,8 @@ name: Build Ollama RPMs
 
 on:
   schedule:
-    - cron: "0 6 * * *"
+    # 06:23 UTC is 14:23 Beijing; avoid the top-of-hour scheduler peak.
+    - cron: "23 6 * * *"
   workflow_dispatch:
     inputs:
       version:
