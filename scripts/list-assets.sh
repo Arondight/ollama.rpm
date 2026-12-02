@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/lib.sh"
 usage() {
   cat <<'EOF'
 usage: list-assets.sh VERSION
-Print the official ollama-linux-* asset names for VERSION (e.g. 0.40.19).
+Print the official ollama-linux-* asset names for VERSION.
 EOF
 }
 

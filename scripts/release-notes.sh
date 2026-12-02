@@ -11,7 +11,7 @@ source "$SCRIPT_DIR/lib.sh"
 usage() {
   cat <<'EOF'
 usage: release-notes.sh VERSION
-Print the Markdown release body for VERSION (e.g. 0.40.19) to stdout.
+Print the Markdown release body for VERSION to stdout.
 EOF
 }
 

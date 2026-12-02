@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/lib.sh"
 usage() {
   cat <<'EOF'
 usage: fetch-sources.sh VERSION [SOURCEDIR] [ARCHMODE] [VARIANTS]
-  VERSION    upstream version, e.g. 0.40.19
+  VERSION    upstream Ollama version
   SOURCEDIR  destination directory (default: ~/rpmbuild/SOURCES)
   ARCHMODE   amd64 | arm64 | all   (default: all)
   VARIANTS   comma-separated supplements, "none", or empty/"all" (default: all)

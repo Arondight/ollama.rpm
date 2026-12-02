@@ -11,7 +11,7 @@ source "$SCRIPT_DIR/lib.sh"
 usage() {
   cat <<'EOF'
 usage: record-changelog.sh VERSION [FILE]
-  VERSION  upstream version, e.g. 0.40.19
+  VERSION  upstream Ollama version
   FILE     changelog path (default: <repo>/changelog)
 EOF
 }

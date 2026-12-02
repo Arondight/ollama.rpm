@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/lib.sh"
 usage() {
   cat <<'EOF'
 usage: latest-version.sh
-Print the latest upstream Ollama release version (e.g. 0.40.19).
+Print the latest upstream Ollama release version.
 EOF
 }
 

@@ -19,7 +19,7 @@ USAGE
   build.sh [OPTIONS] [VERSION]
   build.sh --rebuild <SRPM> [OPTIONS]
 
-  VERSION is the upstream Ollama version (e.g. 0.40.19, with or without "v").
+  VERSION is the upstream Ollama version, with or without a leading "v".
   If omitted, the latest upstream release is used. Not needed with --rebuild.
 
 OPTIONS
@@ -31,7 +31,9 @@ OPTIONS
   -V, --variants LIST  Which GPU supplements to include: a comma-separated list
                        (e.g. rocm,mlx), "none" for base only, or "all" (default)
                        for every supplement available for the chosen arch.
-      --base-only      Shorthand for --variants none.
+      --base-only      Shorthand for --variants none (base tarball only; it
+                       still includes the upstream GPU runtime because there is
+                       no CPU-only tarball).
   -t, --topdir DIR     rpmbuild top directory (default: ~/rpmbuild).
       --srpm-only      Only build the source RPM (rpmbuild -bs).
       --rpm-only       Only build binary RPMs (rpmbuild -bb).
@@ -48,21 +50,26 @@ REQUIREMENTS
   (RHEL/Fedora: dnf install rpm-build zstd curl jq gawk coreutils findutils grep sed)
 
 EXAMPLES
-  build.sh                              # latest version, host arch, all variants
-  build.sh 0.40.19                      # a specific version
-  build.sh --base-only 0.40.19          # CPU/base package only (no GPU extras)
-  build.sh --variants rocm 0.40.19      # base + ROCm supplement
-  build.sh --arch arm64 0.40.19         # on an aarch64 host
-  build.sh --arch all --srpm-only 0.40.19   # full SRPM with every source
-  build.sh --rebuild ollama-0.40.19-1.el10.src.rpm
-  build.sh --no-fetch 0.40.16           # reuse sources already downloaded
-  build.sh --dist .el9 0.40.19          # force an el9 dist tag
+  build.sh                                   # latest version, host arch, all variants
+  build.sh <version>                         # a specific version
+  build.sh --base-only <version>             # base tarball only (still includes GPU runtime)
+  build.sh --variants rocm <version>         # base + ROCm supplement
+  build.sh --arch arm64 <version>            # on an aarch64 host
+  build.sh --arch all --srpm-only <version>  # full SRPM with every source
+  build.sh --rebuild ollama-<version>-1.el10.src.rpm
+  build.sh --no-fetch <version>              # reuse sources already downloaded
+  build.sh --dist .el9 <version>             # force an el9 dist tag
 
 NOTES
+  * --base-only selects the upstream base tarball only. The base tarball still
+    contains CPU and GPU runtime (CUDA; Vulkan on amd64); upstream does not
+    publish a CPU-only tarball.
   * Only the tarballs for the selected arch/variants are downloaded, so you do
     not fetch architectures you do not need.
   * Supplement subpackages (ollama-rocm, ollama-mlx, ollama-jetpack6, ...) add
-    GPU backends on top of the base ollama package and Require it.
+    optional vendor backends on top of the base ollama package and Require it.
+    The base already contains CPU/CUDA/Vulkan where upstream ships it; --base-only
+    is not a CPU-only build.
   * The package is unofficial and bundles proprietary GPU runtime libraries;
     see the NOTICE and NVIDIA EULA shipped with it.
 EOF
@@ -166,7 +173,7 @@ main() {
     version="$(latest_version)"
   fi
   version="${version#v}"
-  valid_version "$version" || die "bad version: '$version' (expected digits and dots, e.g. 0.40.19)"
+  valid_version "$version" || die "bad version: '$version' (expected digits and dots)"
 
   if [ "$arch" = auto ]; then
     arch="$(host_srcarch)" || die "unsupported host arch $(uname -m); specify --arch"

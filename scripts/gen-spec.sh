@@ -17,7 +17,7 @@ source "$SCRIPT_DIR/lib.sh"
 usage() {
   cat <<'EOF'
 usage: gen-spec.sh VERSION SOURCEDIR OUTPUT [ARCHMODE] [VARIANTS]
-  VERSION    upstream version, e.g. 0.40.19
+  VERSION    upstream Ollama version
   SOURCEDIR  tarballs + LICENSE/README/EULA/NOTICE + license/service files
   OUTPUT     path of the spec file to write
   ARCHMODE   amd64 | arm64 | all   (default: all)
