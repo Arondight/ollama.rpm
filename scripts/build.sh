@@ -42,7 +42,7 @@ OPTIONS
                        on different distros/arches (e.g. el9 and el10). The
                        target arch is the host's; --arch/--variants are ignored.
       --no-fetch       Do not download anything; use sources already present.
-      --dist TAG       Override the dist tag, e.g. --dist .el9 (cross-distro).
+      --dist TAG       Override the dist tag, e.g. --dist .el<N> (cross-distro).
   -h, --help           Show this help.
 
 REQUIREMENTS
@@ -56,9 +56,9 @@ EXAMPLES
   build.sh --variants rocm <version>         # base + ROCm supplement
   build.sh --arch arm64 <version>            # on an aarch64 host
   build.sh --arch all --srpm-only <version>  # full SRPM with every source
-  build.sh --rebuild ollama-<version>-1.el10.src.rpm
+  build.sh --rebuild ollama-<version>-1.src.rpm
   build.sh --no-fetch <version>              # reuse sources already downloaded
-  build.sh --dist .el9 <version>             # force an el9 dist tag
+  build.sh --dist .el<N> <version>           # force an el9/el10 dist tag
 
 NOTES
   * --base-only selects the upstream base tarball only. The base tarball still

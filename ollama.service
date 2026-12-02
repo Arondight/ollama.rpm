@@ -6,9 +6,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 ExecStart=/usr/bin/ollama serve
-# Keep mutable state out of /root. systemd creates /var/lib/ollama (and keeps it
-# across upgrades/uninstalls); HOME holds Ollama's key/history/cache and
-# OLLAMA_MODELS points at the model store.
+# systemd creates /var/lib/ollama (and keeps it across upgrades/uninstalls);
+# HOME holds Ollama's key/history/cache and OLLAMA_MODELS points at the model
+# store.
 StateDirectory=ollama
 StateDirectoryMode=0750
 Environment="HOME=/var/lib/ollama"

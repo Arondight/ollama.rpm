@@ -7,19 +7,19 @@ Build Ollama RPM packages for **Enterprise Linux 9 and 10** on **x86_64** and **
 Download the RPMs and the matching `SHA256SUMS-<dist>-<arch>.txt` from the latest GitHub Release, verify the checksums, then install the base package:
 
 ```sh
-sha256sum -c SHA256SUMS-el10-x86_64.txt
-sudo dnf install ./ollama-<version>-1.el10.x86_64.rpm
+sha256sum -c SHA256SUMS-el<N>-<arch>.txt
+sudo dnf install ./ollama-<version>-1.el<N>.<arch>.rpm
 ```
 
 Optional GPU-backend supplements are separate packages and require the base package:
 
 ```sh
-sudo dnf install ./ollama-rocm-<version>-1.el10.x86_64.rpm
-sudo dnf install ./ollama-mlx-<version>-1.el10.x86_64.rpm
-sudo dnf install ./ollama-jetpack6-<version>-1.el10.aarch64.rpm
+sudo dnf install ./ollama-rocm-<version>-1.el<N>.x86_64.rpm
+sudo dnf install ./ollama-mlx-<version>-1.el<N>.x86_64.rpm
+sudo dnf install ./ollama-jetpack6-<version>-1.el<N>.aarch64.rpm
 ```
 
-Use `el9` packages on Enterprise Linux 9 and `el10` packages on Enterprise Linux 10. Choose `x86_64` or `aarch64` according to the target machine, and replace `<version>` with the release version.
+Here, `el<N>` means `el9` or `el10`, and `<arch>` means `x86_64` or `aarch64`. Replace each placeholder with the value for your target machine and release.
 
 ### Which package should I install?
 
@@ -44,11 +44,11 @@ scripts/build.sh --base-only            # base tarball only
 scripts/build.sh --variants rocm,mlx    # selected supplements
 scripts/build.sh --arch arm64           # on an aarch64 host
 scripts/build.sh --no-fetch <version>   # reuse sources already downloaded
-scripts/build.sh --dist .el9            # force an el9 dist tag
+scripts/build.sh --dist .el<N>          # force an el9/el10 dist tag
 scripts/build.sh --help                 # full option reference
 ```
 
-The RPMs are written under `~/rpmbuild/RPMS/`, or under the directory passed with `--topdir`. The build script prints the resulting paths when it finishes. The dist tag comes from the host RPM macros; use `--dist` to override it, for example `--dist .el9`.
+The RPMs are written under `~/rpmbuild/RPMS/`, or under the directory passed with `--topdir`. The build script prints the resulting paths when it finishes. The dist tag comes from the host RPM macros; use `--dist` to override it, for example `--dist .el<N>`.
 
 Only the sources needed for the selected architecture and variants are downloaded. `--arch` selects `amd64`, `arm64`, or `all`; `--variants` selects supplements; `--base-only` uses only the base tarball.
 
@@ -64,7 +64,7 @@ scripts/build.sh --arch all --srpm-only <version>
 
 # Rebuild it on any target distro or architecture:
 scripts/build.sh --rebuild ~/rpmbuild/SRPMS/ollama-<version>-1.*.src.rpm
-scripts/build.sh --rebuild ollama-<version>-1.src.rpm --dist .el9
+scripts/build.sh --rebuild ollama-<version>-1.src.rpm --dist .el<N>
 ```
 
 ## Packages
@@ -81,10 +81,10 @@ scripts/build.sh --rebuild ollama-<version>-1.src.rpm --dist .el9
 The package installs `/usr/lib/systemd/system/ollama.service`. It is **not enabled or started by default**; you manage it:
 
 ```sh
-sudo systemctl enable --now ollama
+sudo systemctl enable --now ollama.service
 ```
 
-The service runs as **root** by default, but keeps mutable state out of `/root`. `StateDirectory=ollama` creates `/var/lib/ollama` with mode `0750`; `HOME` points to `/var/lib/ollama`; and `OLLAMA_MODELS` points to `/var/lib/ollama/.ollama/models`.
+The service runs as **root** by default and keeps its state under `/var/lib/ollama`. `StateDirectory=ollama` creates `/var/lib/ollama` with mode `0750`; `HOME` points to `/var/lib/ollama`; and `OLLAMA_MODELS` points to `/var/lib/ollama/.ollama/models`.
 
 On upgrade, a running service is restarted onto the new binary, while your enablement choice and drop-ins under `/etc/systemd/system/ollama.service.d/` are preserved. On removal, the service is stopped and disabled, while `/var/lib/ollama` and the drop-ins are preserved.
 

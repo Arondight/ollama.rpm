@@ -68,7 +68,7 @@ Ollama's key/history/cache under \`/var/lib/ollama/.ollama\`. Use a drop-in to
 change \`User=\`/\`Environment=\` if desired:
 
 \`\`\`sh
-sudo systemctl enable --now ollama
+sudo systemctl enable --now ollama.service
 \`\`\`
 
 Drop-in overrides under \`/etc/systemd/system/ollama.service.d/\` are preserved
