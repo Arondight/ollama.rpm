@@ -3,9 +3,9 @@
 # that has rpmbuild) or from CI. It discovers/fetches only the sources needed
 # for the chosen architecture and variants, renders a spec, and runs rpmbuild.
 #
-# The dist tag (.el9 / .el10 / .fc4x ...) comes from the host's RPM macros, so
-# running this on your own distro produces packages for that distro. Use --dist
-# to override, or --rebuild to rebuild an existing SRPM in a target environment.
+# The spec uses a generic Release (no dist tag), so the resulting RPM is not
+# tied to the distro that built it; any distro with rpmbuild can build it.
+# --rebuild can rebuild an SRPM in another environment when needed.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh disable=SC1091
@@ -38,16 +38,15 @@ OPTIONS
       --srpm-only      Only build the source RPM (rpmbuild -bs).
       --rpm-only       Only build binary RPMs (rpmbuild -bb).
       --rebuild SRPM   Rebuild binary RPMs from an existing SRPM instead of
-                       fetching/generating. Ideal for rebuilding the same SRPM
-                       on different distros/arches (e.g. el9 and el10). The
-                       target arch is the host's; --arch/--variants are ignored.
+                       fetching/generating. Useful for rebuilding the same SRPM
+                       on another architecture. The target arch is the host's;
+                       --arch/--variants are ignored.
       --no-fetch       Do not download anything; use sources already present.
-      --dist TAG       Override the dist tag, e.g. --dist .el<N> (cross-distro).
   -h, --help           Show this help.
 
 REQUIREMENTS
-  rpmbuild, zstd, tar, curl, jq, gawk, coreutils, findutils, grep, sed
-  (RHEL/Fedora: dnf install rpm-build zstd curl jq gawk coreutils findutils grep sed)
+  rpmbuild, systemd-rpm-macros, zstd, tar, curl, jq, gawk, coreutils, findutils, grep, sed
+  (RHEL/Fedora: dnf install rpm-build systemd-rpm-macros zstd curl jq gawk coreutils findutils grep sed)
 
 EXAMPLES
   build.sh                                   # latest version, host arch, all variants
@@ -58,7 +57,6 @@ EXAMPLES
   build.sh --arch all --srpm-only <version>  # full SRPM with every source
   build.sh --rebuild ollama-<version>-1.src.rpm
   build.sh --no-fetch <version>              # reuse sources already downloaded
-  build.sh --dist .el<N> <version>           # force an el9/el10 dist tag
 
 NOTES
   * --base-only selects the upstream base tarball only. The base tarball still
@@ -75,9 +73,44 @@ NOTES
 EOF
 }
 
+# Fail fast when an explicitly requested supplement does not exist for the
+# selected architecture(s), instead of silently building base only. "all",
+# "none" and the empty default select everything/nothing and need no check.
+validate_requested_variants() { # srcdir arch variants
+  local srcdir="$1" arch="$2" variants="$3"
+  case "$variants" in "" | all | none) return 0 ;; esac
+
+  local archlist a bn v avail="," available=""
+  if [ "$arch" = all ]; then archlist="amd64 arm64"; else archlist="$arch"; fi
+  for a in $archlist; do
+    while IFS= read -r bn; do
+      v="${bn#ollama-linux-"$a"-}"
+      v="${v%.tar.zst}"
+      v="${v%.tgz}"
+      case "$avail" in
+        *",$v,"*) ;;
+        *)
+          avail+="$v,"
+          available+=" $v"
+          ;;
+      esac
+    done < <(SRCDIR="$srcdir" VARIANT_FILTER=all list_supps "$a")
+  done
+
+  local -a req
+  IFS=',' read -ra req <<<"$variants"
+  for v in "${req[@]}"; do
+    [ -n "$v" ] || continue
+    case "$avail" in
+      *",$v,"*) ;;
+      *) die "unknown variant '$v' for arch=$arch (available:${available:- none})" ;;
+    esac
+  done
+}
+
 main() {
   local arch=auto variants=all topdir="$HOME/rpmbuild" mode=ba
-  local rebuild="" no_fetch=0 dist="" version=""
+  local rebuild="" no_fetch=0 version=""
 
   # Normalize --opt=value into --opt value.
   local a args=()
@@ -123,10 +156,6 @@ main() {
         no_fetch=1
         shift
         ;;
-      --dist)
-        dist="${2:?missing value for $1}"
-        shift 2
-        ;;
       -h | --help)
         usage
         return 0
@@ -140,16 +169,12 @@ main() {
   done
 
   need_cmd rpmbuild
-  local rpmbuild_extra=()
-  if [ -n "$dist" ]; then
-    rpmbuild_extra+=(--define "dist $dist")
-  fi
 
   # --- rebuild an existing SRPM -------------------------------------------
   if [ -n "$rebuild" ]; then
     [ -f "$rebuild" ] || die "no such SRPM: $rebuild"
     info "Rebuilding $rebuild (topdir=$topdir)"
-    rpmbuild --define "_topdir $topdir" "${rpmbuild_extra[@]}" --rebuild "$rebuild"
+    rpmbuild --define "_topdir $topdir" --rebuild "$rebuild"
     info "Done"
     find "$topdir/RPMS" -name '*.rpm' -print
     return 0
@@ -191,10 +216,12 @@ main() {
     info "--no-fetch: using existing sources in $srcdir"
   fi
 
+  validate_requested_variants "$srcdir" "$arch" "$variants"
+
   "$SCRIPT_DIR/gen-spec.sh" "$version" "$srcdir" "$spec" "$arch" "$variants"
 
   info "Running rpmbuild -$mode"
-  rpmbuild --define "_topdir $topdir" "${rpmbuild_extra[@]}" "-$mode" "$spec"
+  rpmbuild --define "_topdir $topdir" "-$mode" "$spec"
 
   info "Done"
   if [ "$mode" != bs ]; then

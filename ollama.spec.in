@@ -10,9 +10,8 @@
 
 Name:           ollama
 Version:        @VERSION@
-# One NVR per upstream version; a forced rebuild replaces the GitHub release
-# assets under the same NVR rather than publishing a new revision.
-Release:        1%{?dist}
+# One generic NVR per upstream version, independent of the build host.
+Release:        1
 Summary:        Local LLM runner and API server
 
 # The aggregate is not purely MIT: the bundled GPU runtime libraries (e.g. the
@@ -32,16 +31,17 @@ BuildRequires:  grep
 %{?systemd_requires}
 ExclusiveArch:  @EXCLUSIVEARCH@
 
-# Runtime deps of the bundled backends under lib/ollama are excluded from auto-
-# generation (they are private/bundled). glibc is pulled in by bin/ollama's
-# auto-requires; the C++/GCC runtimes used by the bundled llama.cpp/CUDA modules
-# are required explicitly so the package does not depend on bin/ollama's current
-# NEEDED entries. The Vulkan backend additionally needs the system Vulkan
-# loader. The NVIDIA driver (libcuda.so.1) is intentionally NOT required: it is
-# installed out-of-band with the driver.
-Requires:       libstdc++
-Requires:       libgcc
-Requires:       vulkan-loader
+# Dependencies of the bundled backends under lib/ollama are excluded from auto-
+# generation because they are private/bundled. bin/ollama auto-generates the
+# portable soname requirements for glibc and libstdc++. libgcc_s is requested
+# explicitly because rpm's default dependency generator does not emit it here.
+# The Vulkan backend needs the system loader; depend on the soname rather than a
+# distribution-specific package name. The NVIDIA driver (libcuda.so.1) is
+# intentionally NOT required: it is installed out-of-band with the driver.
+Requires:       libgcc_s.so.1()(64bit)
+%ifarch x86_64
+Requires:       libvulkan.so.1()(64bit)
+%endif
 
 %description
 Ollama runs large language models locally and exposes a command-line interface

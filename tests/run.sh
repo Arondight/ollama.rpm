@@ -30,6 +30,9 @@ has() { rpm -qlp "$1" | grep -q "$2"; } # rpm, pattern
 
 echo "== preparing fake sources =="
 bash "$SCRIPT_DIR/mkfake.sh" "$WORK/src"
+if tar --zstd -tf "$WORK/src/ollama-linux-arm64.tar.zst" | grep -q '/vulkan/'; then
+  fail "arm64 fixture must not contain Vulkan (upstream ships it on amd64 only)"
+fi
 
 echo "== build base + supplements (host arch) =="
 mkdir -p "$WORK/full/SOURCES"
@@ -43,6 +46,26 @@ mlx_rpm=$(find "$WORK/full/RPMS" -name 'ollama-mlx-0.0.0-*.rpm' -print -quit)
 [ -n "$rocm_rpm" ] || fail "rocm subpackage missing"
 [ -n "$mlx_rpm" ] || fail "mlx subpackage missing"
 ok "base + rocm/mlx subpackages built"
+
+echo "== generic package metadata =="
+[ "$(rpm -qp --qf '%{RELEASE}' "$base_rpm")" = "1" ] ||
+  fail "base package must use generic Release 1"
+rpm -qp --requires "$base_rpm" | grep -qx 'libstdc++.so.6()(64bit)' ||
+  fail "base package must require libstdc++ by soname"
+rpm -qp --requires "$base_rpm" | grep -qx 'libgcc_s.so.1()(64bit)' ||
+  fail "base package must require libgcc_s by soname"
+if [ "$hostarch" = amd64 ]; then
+  rpm -qp --requires "$base_rpm" | grep -qx 'libvulkan.so.1()(64bit)' ||
+    fail "amd64 base package must require the Vulkan loader by soname"
+else
+  if rpm -qp --requires "$base_rpm" | grep -qx 'libvulkan.so.1()(64bit)'; then
+    fail "arm64 base package must not require Vulkan"
+  fi
+fi
+if rpm -qp --requires "$base_rpm" | grep -qxE 'libstdc\+\+|libgcc|vulkan-loader'; then
+  fail "base package must not use distro-specific dependency names"
+fi
+ok "generic release and portable soname requirements"
 
 echo "== variant manifest licenses =="
 bash "$repo_root/scripts/gen-spec.sh" 0.0.0 "$WORK/src" "$WORK/arm.spec" arm64 all >/dev/null 2>&1 ||
@@ -65,6 +88,31 @@ fi
 grep -q "unknown supplement variant 'xxy'" "$WORK/unk.err" ||
   fail "unknown variant was not rejected with a clear manifest message"
 ok "unknown variants fail with a manifest error"
+
+echo "== invalid --variants filter is rejected =="
+if [ "$hostarch" = amd64 ]; then goodvar=rocm; else goodvar=jetpack6; fi
+mkdir -p "$WORK/badvar/SOURCES"
+cp "$WORK/src/"* "$WORK/badvar/SOURCES/"
+if bash "$repo_root/scripts/build.sh" --no-fetch --variants nonexistent --topdir "$WORK/badvar" 0.0.0 >"$WORK/badvar.out" 2>"$WORK/badvar.err"; then
+  fail "unknown --variants value should be rejected"
+fi
+grep -q "unknown variant 'nonexistent'" "$WORK/badvar.err" ||
+  fail "unknown --variants value was not rejected with a clear message"
+if bash "$repo_root/scripts/build.sh" --no-fetch --variants "$goodvar,nonexistent" --topdir "$WORK/badvar" 0.0.0 >"$WORK/badvar2.out" 2>"$WORK/badvar2.err"; then
+  fail "partially unknown --variants value should be rejected"
+fi
+grep -q "unknown variant 'nonexistent'" "$WORK/badvar2.err" ||
+  fail "mixed valid/invalid --variants was not rejected clearly"
+ok "invalid --variants rejected with a clear message"
+
+echo "== explicit valid --variants builds that supplement =="
+mkdir -p "$WORK/onevar/SOURCES"
+cp "$WORK/src/"* "$WORK/onevar/SOURCES/"
+bash "$repo_root/scripts/build.sh" --no-fetch --variants "$goodvar" --topdir "$WORK/onevar" 0.0.0 >/dev/null 2>&1 ||
+  fail "explicit valid --variants $goodvar build failed"
+[ -n "$(find "$WORK/onevar/RPMS" -name "ollama-$goodvar-0.0.0-*.rpm" -print -quit)" ] ||
+  fail "explicit --variants did not build the $goodvar supplement"
+ok "explicit valid --variants builds the requested supplement"
 
 grep -qF -- ' - 0.0.0-1' "$WORK/full/SPECS/ollama.spec" ||
   fail "generated spec has no current changelog entry"
@@ -89,7 +137,9 @@ has "$base_rpm" 'licenses/ollama/GPL-3.0.txt' || fail "GPL text not packaged"
 has "$base_rpm" 'licenses/ollama/GCC-RUNTIME-LIBRARY-EXCEPTION.txt' || fail "GCC exception text not packaged"
 ok "license/doc files packaged"
 has "$rocm_rpm" 'licenses/ollama-rocm/ROCM-LICENSES.txt' || fail "ROCm license file not packaged"
+has "$rocm_rpm" 'licenses/ollama-rocm/LICENSE' || fail "ROCm MIT license text not packaged"
 has "$mlx_rpm" 'licenses/ollama-mlx/MLX-LICENSES.txt' || fail "MLX license file not packaged"
+has "$mlx_rpm" 'licenses/ollama-mlx/LICENSE' || fail "MLX MIT license text not packaged"
 has "$mlx_rpm" 'licenses/ollama-mlx/NVIDIA-cuDNN-SLA.txt' || fail "cuDNN SLA not packaged"
 has "$mlx_rpm" 'licenses/ollama-mlx/NVIDIA-CUDA-EULA.pdf' || fail "MLX CUDA EULA not packaged"
 rpm -qp --qf '%{LICENSE}' "$rocm_rpm" | grep -q 'LGPL-3.0-or-later' ||
@@ -110,9 +160,12 @@ echo "== packages own their nested directories =="
 owns_dir() { # rpm dir
   rpm -qp --dump "$1" | awk -v d="$2" '$5=="040755" && $1==d{found=1} END{exit !found}'
 }
-for d in cuda_v12 cuda_v13 vulkan; do
+for d in cuda_v12 cuda_v13; do
   owns_dir "$base_rpm" "/usr/lib/ollama/$d" || fail "base does not own /usr/lib/ollama/$d"
 done
+if [ "$hostarch" = amd64 ]; then
+  owns_dir "$base_rpm" "/usr/lib/ollama/vulkan" || fail "base does not own /usr/lib/ollama/vulkan"
+fi
 for d in rocm_v7_1 rocm_v7_2; do
   owns_dir "$rocm_rpm" "/usr/lib/ollama/$d" || fail "rocm does not own /usr/lib/ollama/$d"
 done

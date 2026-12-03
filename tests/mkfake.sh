@@ -38,18 +38,20 @@ putbadrocm() {
 }
 mkbin() {
   mkdir -p "$1/bin"
-  printf '#!/bin/sh\necho "ollama version 0.0.0-fake"\n' >"$1/bin/ollama"
-  chmod +x "$1/bin/ollama"
+  # Make the fake CLI a real ELF linked to libstdc++, so the offline tests also
+  # exercise rpm's automatic C++ runtime soname generation.
+  printf '#include <stdio.h>\nint main(void){puts("ollama version 0.0.0-fake"); return 0;}\n' >"$W/bin.c"
+  gcc -o "$1/bin/ollama" "$W/bin.c" -Wl,--no-as-needed -l:libstdc++.so.6
 }
 mkrunner() {
   printf '#!/bin/sh\necho runner\n' >"$1"
   chmod +x "$1"
 }
 
-base_tree() { # dir cpu-lib-name
-  local d="$1" cpu="$2" f
+base_tree() { # dir cpu-lib-name with_vulkan
+  local d="$1" cpu="$2" with_vulkan="${3:-1}" f
   mkbin "$d"
-  mkdir -p "$d/lib/ollama/cuda_v12" "$d/lib/ollama/cuda_v13" "$d/lib/ollama/vulkan"
+  mkdir -p "$d/lib/ollama/cuda_v12" "$d/lib/ollama/cuda_v13"
   for f in libggml-base.so libggml.so "$cpu" libgomp.so.1; do putso "$d/lib/ollama/$f"; done
   putbad "$d/lib/ollama/cuda_v12/libggml-cuda.so"
   putso "$d/lib/ollama/cuda_v12/libcudart.so.12"
@@ -57,13 +59,17 @@ base_tree() { # dir cpu-lib-name
   putbad "$d/lib/ollama/cuda_v13/libggml-cuda.so"
   putso "$d/lib/ollama/cuda_v13/libcudart.so.13"
   putso "$d/lib/ollama/cuda_v13/libnvfatbin.so.13"
-  putso "$d/lib/ollama/vulkan/libggml-vulkan.so"
+  # Upstream ships Vulkan only in the amd64 base tarball, not arm64.
+  if [ "$with_vulkan" = 1 ]; then
+    mkdir -p "$d/lib/ollama/vulkan"
+    putso "$d/lib/ollama/vulkan/libggml-vulkan.so"
+  fi
   echo "fake license" >"$d/lib/ollama/LLAMA_CPP_LICENSE"
   mkrunner "$d/lib/ollama/llama-server"
 }
 
-base_tree "$W/base-amd64" libggml-cpu-x64.so
-base_tree "$W/base-arm64" libggml-cpu-arm64.so
+base_tree "$W/base-amd64" libggml-cpu-x64.so 1
+base_tree "$W/base-arm64" libggml-cpu-arm64.so 0
 
 R="$W/rocm"
 mkdir -p "$R/lib/ollama/rocm_v7_1" "$R/lib/ollama/rocm_v7_2"

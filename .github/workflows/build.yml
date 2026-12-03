@@ -115,6 +115,10 @@ jobs:
       commit: ${{ steps.record.outputs.commit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Full history so the rebase-and-push below cannot fail on a shallow
+          # clone if another commit lands on the branch before this job pushes.
+          fetch-depth: 0
 
       - name: Record changelog
         id: record
@@ -137,8 +141,8 @@ jobs:
           git push origin "HEAD:$GITHUB_REF_NAME"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  # Each target builds its RPMs natively in the real distro container (correct
-  # .el9 / .el10 dist tag). Only that arch's sources are fetched, so no giant
+  # Build once per architecture on EL10. The spec has no dist tag, so each
+  # resulting RPM is generic. Only that arch's sources are fetched, so no giant
   # all-arch SRPM needs to be built or shuttled between jobs. The release
   # publishes only the RPMs (plus checksums).
   build:
@@ -148,23 +152,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - dist: el9
-            image: quay.io/centos/centos:stream9
+          - image: quay.io/centos/centos:stream10
             srcarch: amd64
             arch: x86_64
             runner: ubuntu-latest
-          - dist: el9
-            image: quay.io/centos/centos:stream9
-            srcarch: arm64
-            arch: aarch64
-            runner: ubuntu-24.04-arm
-          - dist: el10
-            image: quay.io/centos/centos:stream10
-            srcarch: amd64
-            arch: x86_64
-            runner: ubuntu-latest
-          - dist: el10
-            image: quay.io/centos/centos:stream10
+          - image: quay.io/centos/centos:stream10
             srcarch: arm64
             arch: aarch64
             runner: ubuntu-24.04-arm
@@ -180,9 +172,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Install build tooling
-        # The minimal CentOS images already provide coreutils-single and
-        # curl-minimal, which supply the commands used here; installing the full
-        # coreutils/curl packages would only force a conflicting replacement.
+        # The minimal CentOS images already provide coreutils-single and a curl
+        # provider (curl-minimal on Stream 9, curl on Stream 10), so the commands
+        # used here are available. Installing the full coreutils/curl packages is
+        # avoided: coreutils would conflict with coreutils-single, and curl would
+        # conflict with curl-minimal on Stream 9.
         run: dnf install -y rpm-build systemd-rpm-macros zstd tar gzip findutils grep gawk git-core jq
 
       - name: Choose scratch directory
@@ -216,12 +210,12 @@ jobs:
         run: |
           mkdir -p "$ARTIFACT_DIR"
           find "$CI_TOPDIR/RPMS" -name '*.rpm' -exec cp -v {} "$ARTIFACT_DIR/" \;
-          (cd "$ARTIFACT_DIR" && sha256sum ./*.rpm > "SHA256SUMS-${{ matrix.dist }}-${{ matrix.arch }}.txt")
+          (cd "$ARTIFACT_DIR" && sha256sum ./*.rpm > "SHA256SUMS-${{ matrix.arch }}.txt")
 
       - name: Upload RPM artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: rpms-${{ matrix.dist }}-${{ matrix.arch }}
+          name: rpms-${{ matrix.arch }}
           path: ${{ steps.scratch.outputs.artifact_dir }}/
           retention-days: 7
           if-no-files-found: error
@@ -271,6 +265,7 @@ jobs:
           git push origin ":refs/tags/v${VERSION}" || true
 
       - name: Create draft release
+        id: draft
         run: |
           gh release create "v${VERSION}" \
             --repo "$GITHUB_REPOSITORY" \
@@ -291,5 +286,8 @@ jobs:
         run: gh release edit "v${VERSION}" --repo "$GITHUB_REPOSITORY" --draft=false
 
       - name: Delete failed draft
-        if: failure()
+        # Only clean up a draft this run actually created. Without this guard a
+        # failure in an earlier step (artifact download, notes generation) would
+        # delete a pre-existing published release during a forced re-publish.
+        if: failure() && steps.draft.outcome == 'success'
         run: gh release delete "v${VERSION}" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true

@@ -17,8 +17,9 @@ jobs:
       # toolchain used by the offline test suite, and pinned lint binaries.
       - name: Install test tooling
         run: |
-          # The minimal CentOS images already provide coreutils-single and
-          # curl-minimal, which supply the commands used by the tests.
+          # The minimal CentOS images already provide coreutils-single and a curl
+          # provider (curl on Stream 10), which supply the commands used by the
+          # tests.
           dnf install -y rpm-build systemd-rpm-macros zstd tar gzip xz \
             findutils grep gawk git-core jq gcc cpio binutils
           curl -fsSL --retry 5 --retry-delay 2 --connect-timeout 10 --max-time 120 -o /tmp/shellcheck.tar.xz \

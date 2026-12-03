@@ -1,25 +1,29 @@
 # ollama.rpm
 
-Build Ollama RPM packages for **Enterprise Linux 9 and 10** on **x86_64** and **aarch64**. You can use the scripts for local builds, or install the RPMs published on the GitHub Releases page.
+Build **generic Ollama RPM packages** for **x86_64** and **aarch64**. The published packages target glibc 2.28+ RPM-based distributions and can be installed with `dnf` or `zypper`; the x86_64 base package is tested on EL8, EL9, EL10, Fedora, Amazon Linux 2023, and openSUSE Leap 15.6; arm64 packages use the same spec and are built natively in CI. You can use the scripts for local builds, or install the RPMs published on the GitHub Releases page.
 
 ## Install a released package
 
-Download the RPMs and the matching `SHA256SUMS-<dist>-<arch>.txt` from the latest GitHub Release, verify the checksums, then install the base package:
+Download the RPMs and the matching `SHA256SUMS-<arch>.txt` from the latest GitHub Release, verify the checksums, then install the base package:
 
 ```sh
-sha256sum -c SHA256SUMS-el<N>-<arch>.txt
-sudo dnf install ./ollama-<version>-1.el<N>.<arch>.rpm
+sha256sum -c SHA256SUMS-<arch>.txt
+sudo dnf install --setopt=localpkg_gpgcheck=0 ./ollama-<version>-1.<arch>.rpm
 ```
 
 Optional GPU-backend supplements are separate packages and require the base package:
 
 ```sh
-sudo dnf install ./ollama-rocm-<version>-1.el<N>.x86_64.rpm
-sudo dnf install ./ollama-mlx-<version>-1.el<N>.x86_64.rpm
-sudo dnf install ./ollama-jetpack6-<version>-1.el<N>.aarch64.rpm
+sudo dnf install --setopt=localpkg_gpgcheck=0 ./ollama-rocm-<version>-1.x86_64.rpm
+sudo dnf install --setopt=localpkg_gpgcheck=0 ./ollama-mlx-<version>-1.x86_64.rpm
+sudo dnf install --setopt=localpkg_gpgcheck=0 ./ollama-jetpack6-<version>-1.aarch64.rpm
 ```
 
-Here, `el<N>` means `el9` or `el10`, and `<arch>` means `x86_64` or `aarch64`. Replace each placeholder with the value for your target machine and release.
+Here, `<arch>` means `x86_64` or `aarch64`. Replace each placeholder with the value for your target machine and release. On openSUSE, use `sudo zypper install --allow-unsigned-rpm` instead of `dnf install --setopt=localpkg_gpgcheck=0`.
+
+The package uses a generic release (no distro suffix), and its library dependencies are expressed as sonames rather than distro-specific package names. The systemd unit still requires `systemd`. It does not support EL7 (glibc 2.17) or non-glibc distributions.
+
+`localpkg_gpgcheck=0` is the setting that covers a local RPM file. On DNF 4, `--nogpgcheck` alone only covers repository packages.
 
 ### Which package should I install?
 
@@ -35,7 +39,7 @@ The upstream `install.sh` installs the base package, then adds the ROCm asset on
 
 ## Build locally
 
-You need `rpmbuild`, `zstd`, `tar`, `curl`, `jq`, `gawk`, `coreutils`, `findutils`, `grep`, and `sed`. On RHEL/Fedora, install them with `dnf install rpm-build zstd curl jq gawk coreutils findutils grep sed`. On minimal CentOS container images, `coreutils-single` and `curl-minimal` already provide the required commands; installing the full `coreutils`/`curl` packages there would force a conflicting replacement.
+You need `rpmbuild`, `systemd-rpm-macros`, `zstd`, `tar`, `curl`, `jq`, `gawk`, `coreutils`, `findutils`, `grep`, and `sed`. On RHEL/Fedora, install them with `dnf install rpm-build systemd-rpm-macros zstd curl jq gawk coreutils findutils grep sed`. On minimal CentOS container images, `coreutils-single` and a curl provider (`curl-minimal` on Stream 9, `curl` on Stream 10) already supply the needed commands; installing the full `coreutils` package there would force a conflicting replacement with `coreutils-single`.
 
 ```sh
 scripts/build.sh                        # latest version, host architecture, all variants
@@ -44,11 +48,10 @@ scripts/build.sh --base-only            # base tarball only
 scripts/build.sh --variants rocm,mlx    # selected supplements
 scripts/build.sh --arch arm64           # on an aarch64 host
 scripts/build.sh --no-fetch <version>   # reuse sources already downloaded
-scripts/build.sh --dist .el<N>          # force an el9/el10 dist tag
 scripts/build.sh --help                 # full option reference
 ```
 
-The RPMs are written under `~/rpmbuild/RPMS/`, or under the directory passed with `--topdir`. The build script prints the resulting paths when it finishes. The dist tag comes from the host RPM macros; use `--dist` to override it, for example `--dist .el<N>`.
+The RPMs are written under `~/rpmbuild/RPMS/`, or under the directory passed with `--topdir`. The build script prints the resulting paths when it finishes. Packages use the generic release `1` with no dist tag, regardless of the build host.
 
 Only the sources needed for the selected architecture and variants are downloaded. `--arch` selects `amd64`, `arm64`, or `all`; `--variants` selects supplements; `--base-only` uses only the base tarball.
 
@@ -62,9 +65,9 @@ Only the sources needed for the selected architecture and variants are downloade
 # One SRPM with every source (all architectures and variants):
 scripts/build.sh --arch all --srpm-only <version>
 
-# Rebuild it on any target distro or architecture:
+# Rebuild it on any target architecture:
 scripts/build.sh --rebuild ~/rpmbuild/SRPMS/ollama-<version>-1.*.src.rpm
-scripts/build.sh --rebuild ollama-<version>-1.src.rpm --dist .el<N>
+scripts/build.sh --rebuild ollama-<version>-1.src.rpm
 ```
 
 ## Packages
