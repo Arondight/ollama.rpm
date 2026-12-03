@@ -41,7 +41,7 @@ Generic binary RPMs, not tied to a particular distro release:
 
 - \`ollama-$version-1.x86_64.rpm\` / \`ollama-$version-1.aarch64.rpm\`
 
-The x86_64 base package is tested on EL8, EL9, EL10, Fedora, Amazon Linux 2023, and openSUSE Leap 15.6, and targets glibc 2.28+ RPM distributions. Arm64 packages use the same spec and are built natively in CI. Library dependencies are resolved through sonames, so the same RPM can be installed with \`dnf\` or \`zypper\` on other glibc-based RPM distributions, provided the required libraries are available.
+The x86_64 base package has been validated against EL8, EL9, EL10, Fedora, Amazon Linux 2023, and openSUSE Leap 15.6, and targets glibc 2.28+ RPM distributions. Arm64 packages use the same spec and are built natively in CI. Library dependencies are resolved through sonames, so the same RPM can be installed with \`dnf\` or \`zypper\` on other glibc-based RPM distributions, provided the required libraries are available.
 
 GPU-backend supplements are packaged as subpackages that require the base package (e.g. \`ollama-rocm\`, \`ollama-mlx\`, \`ollama-jetpack6\`), where the corresponding official tarball exists for that architecture.
 

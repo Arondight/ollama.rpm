@@ -1,6 +1,10 @@
 # ollama.rpm
 
-Build **generic Ollama RPM packages** for **x86_64** and **aarch64**. The published packages target glibc 2.28+ RPM-based distributions and can be installed with `dnf` or `zypper`; the x86_64 base package is tested on EL8, EL9, EL10, Fedora, Amazon Linux 2023, and openSUSE Leap 15.6; arm64 packages use the same spec and are built natively in CI. You can use the scripts for local builds, or install the RPMs published on the GitHub Releases page.
+Build **generic Ollama RPM packages** for **x86_64** and **aarch64**. The published packages target glibc 2.28+ RPM-based distributions and can be installed with `dnf` or `zypper`. You can use the scripts for local builds, or install the RPMs published on the GitHub Releases page.
+
+## Compatibility
+
+The x86_64 base package has been validated against EL8, EL9, EL10, Fedora, Amazon Linux 2023, and openSUSE Leap 15.6. Arm64 packages use the same spec and are built natively in CI.
 
 ## Install a released package
 
