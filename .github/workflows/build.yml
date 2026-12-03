@@ -32,8 +32,6 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
       should_build: ${{ steps.gate.outputs.should_build }}
-      release_exists: ${{ steps.gate.outputs.release_exists }}
-      release_draft: ${{ steps.gate.outputs.release_draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -82,8 +80,6 @@ jobs:
               # A draft is the residue of a previous failed upload: rebuild and
               # replace it rather than treating it as a completed release.
               is_draft="$(jq -r '.draft' "$body")"
-              echo "release_exists=true" >> "$GITHUB_OUTPUT"
-              echo "release_draft=$is_draft" >> "$GITHUB_OUTPUT"
               if [ "$is_draft" = "true" ]; then
                 echo "should_build=true" >> "$GITHUB_OUTPUT"
                 echo "Draft release v$VERSION will be replaced."
@@ -95,8 +91,6 @@ jobs:
               fi
               ;;
             404)
-              echo "release_exists=false" >> "$GITHUB_OUTPUT"
-              echo "release_draft=false" >> "$GITHUB_OUTPUT"
               echo "should_build=true" >> "$GITHUB_OUTPUT"
               ;;
             *)
@@ -224,9 +218,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # Existing releases are updated in place so a failed force-republish cannot
-  # remove the published release. A new release is staged as a draft, populated,
-  # then published; a failed new draft is removed.
+  # Publishing is delete-then-recreate: remove any existing release/tag, stage a
+  # draft, upload every asset, then publish. This is not atomic; if a run fails
+  # after the old release is removed, re-run the workflow to restore it. A draft
+  # this run created is cleaned up on failure.
   release:
     needs: [check-version, prepare, build]
     if: needs.check-version.outputs.should_build == 'true'
@@ -236,8 +231,6 @@ jobs:
     env:
       VERSION: ${{ needs.check-version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
-      RELEASE_EXISTS: ${{ needs.check-version.outputs.release_exists }}
-      RELEASE_DRAFT: ${{ needs.check-version.outputs.release_draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -265,51 +258,12 @@ jobs:
       - name: Generate release notes
         run: bash scripts/release-notes.sh "$VERSION" > "${{ steps.scratch.outputs.dir }}/notes.md"
 
-      - name: Update existing release in place
-        # Never delete the published release first: if any upload or tag update
-        # below fails, the old release and its assets remain available for a retry.
-        if: env.RELEASE_EXISTS == 'true'
+      - name: Remove any existing release, draft, or tag
         run: |
-          set -euo pipefail
-          tag="v${VERSION}"
-          dist="${{ steps.scratch.outputs.dir }}/dist"
-          notes="${{ steps.scratch.outputs.dir }}/notes.md"
-
-          # Upload all new assets before deleting anything. The old release stays
-          # published and old assets remain available if this step fails midway.
-          gh release upload "$tag" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber \
-            "$dist"/*.rpm \
-            "$dist"/SHA256SUMS-*.txt
-
-          # Drop assets that are not part of this build (e.g. old .el9/.el10
-          # RPMs and checksums). New assets were already uploaded above.
-          mapfile -t new_assets < <(find "$dist" -maxdepth 1 -type f -printf '%f\n' | sort)
-          old_assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
-          while IFS= read -r asset; do
-            [ -n "$asset" ] || continue
-            case " ${new_assets[*]} " in
-              *" $asset "*) ;;
-              *) gh release delete-asset "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --yes ;;
-            esac
-          done <<<"$old_assets"
-
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
-          # Move the release tag only after the new assets and notes are in place.
-          git tag -f "$tag" HEAD
-          git push --force origin "refs/tags/$tag"
-
-      - name: Publish updated draft
-        if: env.RELEASE_EXISTS == 'true' && env.RELEASE_DRAFT == 'true'
-        run: gh release edit "v${VERSION}" --repo "$GITHUB_REPOSITORY" --draft=false
-
-      - name: Remove stale tag for a new release
-        if: env.RELEASE_EXISTS != 'true'
-        run: git push origin ":refs/tags/v${VERSION}" || true
+          gh release delete "v${VERSION}" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          git push origin ":refs/tags/v${VERSION}" || true
 
       - name: Create draft release
-        if: env.RELEASE_EXISTS != 'true'
         id: draft
         run: |
           gh release create "v${VERSION}" \
@@ -320,7 +274,6 @@ jobs:
             --notes-file "${{ steps.scratch.outputs.dir }}/notes.md"
 
       - name: Upload RPMs and checksums
-        if: env.RELEASE_EXISTS != 'true'
         run: |
           gh release upload "v${VERSION}" \
             --repo "$GITHUB_REPOSITORY" \
@@ -329,12 +282,11 @@ jobs:
             "${{ steps.scratch.outputs.dir }}/dist"/SHA256SUMS-*.txt
 
       - name: Publish release
-        if: env.RELEASE_EXISTS != 'true'
         run: gh release edit "v${VERSION}" --repo "$GITHUB_REPOSITORY" --draft=false
 
       - name: Delete failed draft
-        # Only clean up a draft this run actually created. Without this guard a
-        # failure in an earlier step (artifact download, notes generation) would
-        # delete a pre-existing published release during a forced re-publish.
-        if: failure() && env.RELEASE_EXISTS != 'true' && steps.draft.outcome == 'success'
+        # Only clean up a draft this run actually created. A failure before the
+        # draft exists (artifact download, notes generation) leaves any existing
+        # release untouched.
+        if: failure() && steps.draft.outcome == 'success'
         run: gh release delete "v${VERSION}" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
