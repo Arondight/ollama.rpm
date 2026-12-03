@@ -6,7 +6,7 @@
 # --no-fetch cache stamp, and cache/checksum helpers.
 # Requires: rpmbuild, rpm/rpm2cpio, gcc, binutils, zstd, tar, cpio (no network).
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 repo_root="$(cd "$SCRIPT_DIR/.." && pwd)"
 case "$(uname -m)" in
   x86_64) hostarch=amd64 ;;
@@ -345,7 +345,7 @@ while IFS=$'\t' read -r pattern license _files; do
   case "$pattern" in "" | "#"*) continue ;; esac
   grep -qF "$license" <<<"$notes" ||
     fail "release notes do not contain manifest license for '$pattern'"
-done <"$repo_root/licenses/variants.conf"
+done <"$repo_root/variants.conf"
 ok "release notes use generic package names and current install instructions"
 
 echo "== checksum verification (sha256) =="

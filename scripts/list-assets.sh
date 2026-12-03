@@ -3,7 +3,7 @@
 # version, one per line. The set varies between releases (e.g. jetpack5 was
 # dropped after a while), so callers discover it rather than hard-coding it.
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=lib.sh disable=SC1091
 source "$SCRIPT_DIR/lib.sh"
 

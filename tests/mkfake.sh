@@ -9,7 +9,7 @@
 #
 # usage: tests/mkfake.sh SOURCES_DIR
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 repo_root="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 if [ "$#" -ne 1 ]; then
@@ -100,7 +100,7 @@ printf 'MIT License (fake for testing)\n' >"$S/LICENSE"
 printf '# Ollama (fake README for testing)\n' >"$S/README.md"
 printf '%%PDF-1.4 fake EULA for testing\n' >"$S/NVIDIA-CUDA-EULA.pdf"
 cp -f "$repo_root/licenses/NOTICE" "$S/NOTICE"
-MANIFEST="$repo_root/licenses/variants.conf"
+MANIFEST="$repo_root/variants.conf"
 while IFS=$'\t' read -r pattern _license files; do
   case "$pattern" in "" | "#"*) continue ;; esac
   for f in $files; do

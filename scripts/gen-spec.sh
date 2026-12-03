@@ -4,13 +4,13 @@
 # GPU-backend supplement (rocm / mlx / jetpack*). File ownership is partitioned
 # by diffing each supplement's file list against the base, so it works without
 # hard-coding any backend directory names. Variant licenses and %license files
-# come from licenses/variants.conf; unknown variants are rejected.
+# come from variants.conf; unknown variants are rejected.
 #
 # ARCHMODE selects which architecture's sources are referenced (and therefore
 # which tarballs must be present):
 #   amd64 -> x86_64 only   arm64 -> aarch64 only   all -> both, %ifarch-gated
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=lib.sh disable=SC1091
 source "$SCRIPT_DIR/lib.sh"
 
@@ -26,7 +26,7 @@ EOF
 }
 
 # Supplement licenses and %license files are data-driven from
-# licenses/variants.conf. Unknown variants are rejected: silently assuming the
+# variants.conf. Unknown variants are rejected: silently assuming the
 # NVIDIA EULA for a new backend would produce incorrect package metadata.
 variant_manifest() { # variant -> License<TAB>license files
   local variant="$1" pattern license files
@@ -83,7 +83,7 @@ generate() { # version out archmode
   local -A aux_seen=()
   template="$(repo_root)/ollama.spec.in"
   [ -f "$template" ] || die "missing template: $template"
-  MANIFEST="$(repo_root)/licenses/variants.conf"
+  MANIFEST="$(repo_root)/variants.conf"
   [ -f "$MANIFEST" ] || die "missing variant manifest: $MANIFEST"
 
   if [ "$archmode" = "all" ]; then
@@ -230,7 +230,7 @@ generate() { # version out archmode
       if [ "$multi" = 1 ]; then echo "%endif" >>"$work/install-supps"; fi
       if [ "$multi" = 1 ]; then echo "%ifarch $(rpmarch_of "$arch")" >>"$work/subpkgs"; fi
       if ! manifest_line="$(variant_manifest "$variant")"; then
-        die "unknown supplement variant '$variant': add it to licenses/variants.conf"
+        die "unknown supplement variant '$variant': add it to variants.conf"
       fi
       license="${manifest_line%%$'\t'*}"
       license_files="${manifest_line#*$'\t'}"

@@ -5,7 +5,7 @@
 # files are kept (cache), so re-runs and offline builds are cheap.
 # Works standalone on any machine with curl + jq + zstd.
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=lib.sh disable=SC1091
 source "$SCRIPT_DIR/lib.sh"
 
@@ -121,7 +121,7 @@ main() {
   # on a stable GCC documentation URL at build time).
   cp -f "$(repo_root)/licenses/NOTICE" "$srcdir/NOTICE"
   local manifest pattern _license files f
-  manifest="$(repo_root)/licenses/variants.conf"
+  manifest="$(repo_root)/variants.conf"
   [ -f "$manifest" ] || die "missing variant manifest: $manifest"
   while IFS=$'\t' read -r pattern _license files; do
     case "$pattern" in "" | "#"*) continue ;; esac

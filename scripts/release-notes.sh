@@ -4,7 +4,7 @@
 # stdout; redirect to a file and pass it to `gh release create --notes-file`.
 # The release attaches RPMs and checksum files only; official tarballs are linked.
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=lib.sh disable=SC1091
 source "$SCRIPT_DIR/lib.sh"
 
@@ -24,7 +24,7 @@ base_license() {
 
 supplement_license_list() {
   local manifest pattern license files
-  manifest="$(repo_root)/licenses/variants.conf"
+  manifest="$(repo_root)/variants.conf"
   [ -f "$manifest" ] || die "missing variant manifest: $manifest"
   while IFS=$'\t' read -r pattern license files; do
     case "$pattern" in "" | "#"*) continue ;; esac
@@ -94,7 +94,7 @@ This release attaches the **RPMs and checksum files only**. The \`v$version\` ta
 ### Licensing / compliance notes
 
 - Base package license expression: \`$base_lic\`. The bundled NVIDIA CUDA runtime libraries are proprietary and governed by the NVIDIA CUDA EULA (shipped as a license file inside the RPM); the Apache/BSD/ISC/GPL components retain their own terms.
-- Supplement licenses (patterns from \`licenses/variants.conf\`):
+- Supplement licenses (patterns from \`variants.conf\`):
 $(supplement_license_list)
 - cuDNN is not covered by the CUDA Toolkit EULA; see \`NOTICE\` for component-level details.
 - \`libnvfatbin\` is excluded from the base package and every supplement: it is not listed as redistributable in the NVIDIA CUDA EULA (Attachment A).
