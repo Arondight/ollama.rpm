@@ -312,6 +312,17 @@ fi
 [ ! -e "$WORK/dl.bin" ] || fail "failed download must not create the cache file"
 ok "failed download leaves no usable cache (.part kept only for resume)"
 
+echo "== release notes content =="
+notes="$(bash "$repo_root/scripts/release-notes.sh" 0.0.0)"
+grep -qF 'ollama-0.0.0-1.x86_64.rpm' <<<"$notes" ||
+  fail "release notes do not name the generic x86_64 RPM"
+grep -qF "sha256sum -c SHA256SUMS-\$(uname -m).txt" <<<"$notes" ||
+  fail "release notes do not show checksum verification"
+if grep -qE 'Enterprise Linux 9 and 10|SHA256SUMS-el|built natively in CI|validated against' <<<"$notes"; then
+  fail "release notes still contain stale per-distro/build claims"
+fi
+ok "release notes use generic package names and current install instructions"
+
 echo "== checksum verification (sha256) =="
 mkdir -p "$WORK/sum"
 printf 'hello-ollama' >"$WORK/sum/ollama-linux-amd64.tar.zst"
