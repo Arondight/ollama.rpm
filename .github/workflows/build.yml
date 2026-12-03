@@ -178,11 +178,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Install build tooling
-        # The minimal CentOS images already provide coreutils-single and a curl
-        # provider (curl-minimal on Stream 9, curl on Stream 10), so the commands
-        # used here are available. Installing the full coreutils/curl packages is
-        # avoided: coreutils would conflict with coreutils-single, and curl would
-        # conflict with curl-minimal on Stream 9.
+        # The minimal Stream 10 image already provides coreutils-single and curl,
+        # so the commands used here are available. Installing the full coreutils
+        # package is avoided because it conflicts with coreutils-single.
         run: dnf install -y rpm-build systemd-rpm-macros zstd tar gzip findutils grep gawk git-core jq
 
       - name: Choose scratch directory

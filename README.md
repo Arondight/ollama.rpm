@@ -4,7 +4,7 @@ Build **generic Ollama RPM packages** for **x86_64** and **aarch64**. The publis
 
 ## Compatibility
 
-The x86_64 base package has been validated against EL8, EL9, EL10, Fedora, Amazon Linux 2023, and openSUSE Leap 15.6. Arm64 packages use the same spec and are built natively in CI.
+The packages target glibc 2.28+ RPM-based distributions. Library dependencies are expressed as sonames rather than distro-specific package names, so the same RPM can be installed with `dnf` or `zypper` across glibc-based RPM distributions. Arm64 packages use the same spec.
 
 ## Install a released package
 

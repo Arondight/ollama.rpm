@@ -56,19 +56,45 @@ main() {
     die "failed to list Linux assets for $tag (network error, API rate limit, or unknown version)"
   [ -n "$assets" ] || die "no ollama-linux-* assets found for $tag"
 
-  local selected="" name
+  local selected="" name asset_variants=","
   while IFS= read -r name; do
     parse_asset "$name"
     case "$archmode" in
       amd64) [ "$ASSET_ARCH" = amd64 ] || continue ;;
       arm64) [ "$ASSET_ARCH" = arm64 ] || continue ;;
     esac
+    if [ -n "$ASSET_VARIANT" ]; then
+      asset_variants+="$ASSET_VARIANT,"
+    fi
     if [ -n "$ASSET_VARIANT" ] && ! variant_allowed "$ASSET_VARIANT"; then
       continue
     fi
     selected+="$name"$'\n'
   done <<<"$assets"
   [ -n "$selected" ] || die "nothing selected for archmode=$archmode variants=$VARIANT_FILTER"
+
+  # Validate explicitly requested variants before downloading anything. Without
+  # this, a standalone fetch-sources.sh call would silently fetch only the base
+  # package for a typo'd variant; build.sh catches it later only when used.
+  case "$VARIANT_FILTER" in
+    "" | all | none) ;;
+    *)
+      local -a requested
+      local v available
+      IFS=',' read -ra requested <<<"$VARIANT_FILTER"
+      available="${asset_variants#,}"
+      available="${available%,}"
+      available="${available//,/ }"
+      for v in "${requested[@]}"; do
+        [ -n "$v" ] || continue
+        valid_variant "$v" || die "invalid variant '$v'"
+        case "$asset_variants" in
+          *",$v,"*) ;;
+          *) die "variant '$v' is not available for archmode=$archmode (available: ${available:-none})" ;;
+        esac
+      done
+      ;;
+  esac
 
   info "Fetching checksums"
   if ! fetch_file "$base_url/sha256sum.txt" "$srcdir/sha256sum.txt"; then

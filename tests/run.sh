@@ -312,6 +312,22 @@ fi
 [ ! -e "$WORK/dl.bin" ] || fail "failed download must not create the cache file"
 ok "failed download leaves no usable cache (.part kept only for resume)"
 
+echo "== fetch-sources rejects unknown variants =="
+mkdir -p "$WORK/fakebin" "$WORK/fetch"
+cat >"$WORK/fakebin/curl" <<'FAKECURL'
+#!/bin/sh
+cat <<'JSON'
+{"assets":[{"name":"ollama-linux-amd64.tar.zst"},{"name":"ollama-linux-amd64-rocm.tar.zst"}]}
+JSON
+FAKECURL
+chmod +x "$WORK/fakebin/curl"
+if PATH="$WORK/fakebin:$PATH" bash "$repo_root/scripts/fetch-sources.sh" 9.9.9 "$WORK/fetch" amd64 nonexistent >"$WORK/fetch.out" 2>"$WORK/fetch.err"; then
+  fail "fetch-sources accepted an unknown variant"
+fi
+grep -q "variant 'nonexistent' is not available" "$WORK/fetch.err" ||
+  fail "fetch-sources did not reject an unknown variant clearly"
+ok "fetch-sources rejects unknown variants before download"
+
 echo "== release notes content =="
 notes="$(bash "$repo_root/scripts/release-notes.sh" 0.0.0)"
 grep -qF 'ollama-0.0.0-1.x86_64.rpm' <<<"$notes" ||
@@ -321,6 +337,15 @@ grep -qF "sha256sum -c SHA256SUMS-\$(uname -m).txt" <<<"$notes" ||
 if grep -qE 'Enterprise Linux 9 and 10|SHA256SUMS-el|built natively in CI|validated against' <<<"$notes"; then
   fail "release notes still contain stale per-distro/build claims"
 fi
+base_license="$(awk -F': *' '/^License:/{print $2; exit}' "$repo_root/ollama.spec.in")"
+[ -n "$base_license" ] || fail "could not read base license from spec"
+grep -qF "$base_license" <<<"$notes" ||
+  fail "release notes do not contain the spec's base license expression"
+while IFS=$'\t' read -r pattern license _files; do
+  case "$pattern" in "" | "#"*) continue ;; esac
+  grep -qF "$license" <<<"$notes" ||
+    fail "release notes do not contain manifest license for '$pattern'"
+done <"$repo_root/licenses/variants.conf"
 ok "release notes use generic package names and current install instructions"
 
 echo "== checksum verification (sha256) =="
