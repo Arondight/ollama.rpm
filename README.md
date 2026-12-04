@@ -2,7 +2,9 @@
 
 Unofficial Ollama RPM packages for **x86_64** and **aarch64**, built from the official upstream release binaries. Install the published RPMs from the GitHub Releases page, or build locally with the scripts.
 
-The packages require **glibc 2.28+** and **systemd**, and install with `dnf` or `zypper`. EL7 and non-glibc distributions are not supported. Debian/Ubuntu users should use [ollama.deb](https://github.com/Arondight/ollama.deb).
+The packages require **glibc 2.28+** and **systemd**, and install with `dnf` or `zypper`. EL7 and non-glibc distributions are not supported.
+
+For DEB-based distributions, see [ollama.deb](https://github.com/Arondight/ollama.deb).
 
 ## Install a released package
 

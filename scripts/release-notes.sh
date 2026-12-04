@@ -77,7 +77,7 @@ sudo dnf install ./ollama-$version-1.\$(uname -m).rpm
 
 The RPMs are unsigned. \`dnf\` accepts them with the default \`localpkg_gpgcheck=0\`; add \`--setopt=localpkg_gpgcheck=0\` if you have enabled local package GPG checking. \`zypper\` requires \`--allow-unsigned-rpm\` for unsigned local RPMs.
 
-For Debian/Ubuntu packages, see [ollama.deb](https://github.com/Arondight/ollama.deb).
+For DEB-based distributions, see [ollama.deb](https://github.com/Arondight/ollama.deb).
 
 Optional GPU-backend supplements (\`ollama-rocm\`, \`ollama-mlx\`, \`ollama-jetpack6\`) are separate packages; install the one matching your hardware with the same options.
 
