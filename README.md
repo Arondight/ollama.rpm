@@ -57,7 +57,7 @@ scripts/build.sh --help                 # full option reference
 
 RPMs are written under `~/rpmbuild/RPMS/` (or the directory passed with `--topdir`). Only the sources for the selected architecture and variants are downloaded. `--no-fetch` never touches the network; with no `<version>` it reads the cached version stamp.
 
-### SRPM workflow
+### Source package workflow
 
 ```sh
 # One SRPM with every source (all architectures and variants):
@@ -83,6 +83,14 @@ sudo systemctl enable --now ollama.service
 ```
 
 It runs as **root** and keeps its state under `/var/lib/ollama` (`HOME` and `OLLAMA_MODELS` point there). On upgrade a running service is restarted onto the new binary; your enablement choice and drop-ins under `/etc/systemd/system/ollama.service.d/` are preserved. On removal the service is stopped and disabled, while `/var/lib/ollama` and the drop-ins are kept.
+
+## Testing
+
+The offline test suite builds fake-source packages and checks the packaging invariants. Run it on a host with the build tools above plus `gcc`, `cpio`, and `binutils`:
+
+```sh
+bash tests/run.sh
+```
 
 ## Licensing
 
