@@ -28,7 +28,7 @@ env:
 
 jobs:
   check-version:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.ver.outputs.version }}
       should_build: ${{ steps.gate.outputs.should_build }}
@@ -108,7 +108,7 @@ jobs:
   prepare:
     needs: check-version
     if: needs.check-version.outputs.should_build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     outputs:
@@ -155,7 +155,7 @@ jobs:
           - image: quay.io/centos/centos:stream10
             srcarch: amd64
             arch: x86_64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
           - image: quay.io/centos/centos:stream10
             srcarch: arm64
             arch: aarch64
@@ -225,7 +225,7 @@ jobs:
   release:
     needs: [check-version, prepare, build]
     if: needs.check-version.outputs.should_build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
