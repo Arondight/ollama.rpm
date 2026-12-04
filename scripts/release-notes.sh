@@ -71,9 +71,13 @@ Checksums for every attached RPM are provided in \`SHA256SUMS-x86_64.txt\` and \
 
 \`\`\`sh
 sha256sum -c SHA256SUMS-\$(uname -m).txt
-sudo dnf install --setopt=localpkg_gpgcheck=0 ./ollama-$version-1.\$(uname -m).rpm
+sudo dnf install ./ollama-$version-1.\$(uname -m).rpm
 # openSUSE: sudo zypper install --allow-unsigned-rpm ./ollama-$version-1.\$(uname -m).rpm
 \`\`\`
+
+The RPMs are unsigned. \`dnf\` accepts them with the default \`localpkg_gpgcheck=0\`; add \`--setopt=localpkg_gpgcheck=0\` if you have enabled local package GPG checking. \`zypper\` requires \`--allow-unsigned-rpm\` for unsigned local RPMs.
+
+For Debian/Ubuntu packages, see [ollama.deb](https://github.com/Arondight/ollama.deb).
 
 Optional GPU-backend supplements (\`ollama-rocm\`, \`ollama-mlx\`, \`ollama-jetpack6\`) are separate packages; install the one matching your hardware with the same options.
 

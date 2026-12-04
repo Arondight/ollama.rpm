@@ -2,7 +2,7 @@
 
 Unofficial Ollama RPM packages for **x86_64** and **aarch64**, built from the official upstream release binaries. Install the published RPMs from the GitHub Releases page, or build locally with the scripts.
 
-The packages require **glibc 2.28+** and **systemd**, and install with `dnf` or `zypper`. EL7 and non-glibc distributions are not supported.
+The packages require **glibc 2.28+** and **systemd**, and install with `dnf` or `zypper`. EL7 and non-glibc distributions are not supported. Debian/Ubuntu users should use [ollama.deb](https://github.com/Arondight/ollama.deb).
 
 ## Install a released package
 
@@ -10,17 +10,19 @@ Download the RPMs and the matching `SHA256SUMS-<arch>.txt` from the latest GitHu
 
 ```sh
 sha256sum -c SHA256SUMS-<arch>.txt
-sudo dnf install --setopt=localpkg_gpgcheck=0 ./ollama-<version>-1.<arch>.rpm
+sudo dnf install ./ollama-<version>-1.<arch>.rpm
 ```
 
 On openSUSE, use `sudo zypper install --allow-unsigned-rpm` instead. `<arch>` is `x86_64` or `aarch64`.
 
+The RPMs are unsigned. `dnf` installs local unsigned RPMs with the default `localpkg_gpgcheck=0`; add `--setopt=localpkg_gpgcheck=0` only if you have enabled local package GPG checking. `zypper` requires `--allow-unsigned-rpm` for unsigned local RPMs.
+
 Optional GPU-backend supplements require the base package:
 
 ```sh
-sudo dnf install --setopt=localpkg_gpgcheck=0 ./ollama-rocm-<version>-1.x86_64.rpm
-sudo dnf install --setopt=localpkg_gpgcheck=0 ./ollama-mlx-<version>-1.x86_64.rpm
-sudo dnf install --setopt=localpkg_gpgcheck=0 ./ollama-jetpack6-<version>-1.aarch64.rpm
+sudo dnf install ./ollama-rocm-<version>-1.x86_64.rpm
+sudo dnf install ./ollama-mlx-<version>-1.x86_64.rpm
+sudo dnf install ./ollama-jetpack6-<version>-1.aarch64.rpm
 ```
 
 ### Which package should I install?
