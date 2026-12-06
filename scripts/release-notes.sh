@@ -2,7 +2,7 @@
 # release-notes.sh — generate the GitHub Release body (Markdown) for a version.
 # Kept out of the workflow so it can be run/reviewed standalone. Prints to
 # stdout; redirect to a file and pass it to `gh release create --notes-file`.
-# The release attaches RPMs and checksum files only; official tarballs are linked.
+# The release attaches RPM packages and checksum files only; official tarballs are linked.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=lib.sh disable=SC1091
@@ -59,11 +59,11 @@ Automatically built from the official [Ollama v$version]($upstream) release.
 
 ### RPM packages (x86_64 and aarch64)
 
-Generic binary RPMs, not tied to a particular distro release:
+Generic binary RPM packages, not tied to a particular distribution release:
 
 - \`ollama-$version-1.x86_64.rpm\` / \`ollama-$version-1.aarch64.rpm\`
 
-The RPMs target glibc 2.28+ RPM-based distributions and install with \`dnf\` or \`zypper\`.
+The RPM packages target glibc 2.28+ RPM-based distributions and install with \`dnf\` or \`zypper\`.
 
 GPU-backend supplements are packaged as subpackages that require the base package (e.g. \`ollama-rocm\`, \`ollama-mlx\`, \`ollama-jetpack6\`), where the corresponding official tarball exists for that architecture.
 
@@ -75,7 +75,7 @@ sudo dnf install ./ollama-$version-1.\$(uname -m).rpm
 # openSUSE: sudo zypper install --allow-unsigned-rpm ./ollama-$version-1.\$(uname -m).rpm
 \`\`\`
 
-The RPMs are unsigned. \`dnf\` accepts them with the default \`localpkg_gpgcheck=0\`; add \`--setopt=localpkg_gpgcheck=0\` if you have enabled local package GPG checking. \`zypper\` requires \`--allow-unsigned-rpm\` for unsigned local RPMs.
+The RPM packages are unsigned. \`dnf\` accepts them with the default \`localpkg_gpgcheck=0\`; add \`--setopt=localpkg_gpgcheck=0\` if you have enabled local package GPG checking. \`zypper\` requires \`--allow-unsigned-rpm\` for unsigned local RPM packages.
 
 For DEB-based distributions, see [ollama.deb](https://github.com/Arondight/ollama.deb).
 
@@ -93,7 +93,7 @@ Drop-in overrides under \`/etc/systemd/system/ollama.service.d/\` are preserved 
 
 ### Official binaries
 
-This release attaches the **RPMs and checksum files only**. The \`v$version\` tag points at the prepared changelog commit used to build these RPMs. The official \`ollama-linux-*\` tarballs (base, ROCm, MLX and JetPack variants) are available from the upstream release linked above.
+This release attaches the **RPM packages and checksum files only**. The \`v$version\` tag points at the prepared changelog commit used to build these RPM packages. The official \`ollama-linux-*\` tarballs (base, ROCm, MLX and JetPack variants) are available from the upstream release linked above.
 
 ### Licensing / compliance notes
 

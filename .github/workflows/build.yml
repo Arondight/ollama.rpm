@@ -1,4 +1,4 @@
-name: Build Ollama RPMs
+name: Build Ollama RPM packages
 
 on:
   schedule:
@@ -28,7 +28,7 @@ env:
 
 jobs:
   check-version:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.ver.outputs.version }}
       should_build: ${{ steps.gate.outputs.should_build }}
@@ -101,14 +101,14 @@ jobs:
           esac
 
   # Record the changelog before building so the release tag and the sources used
-  # for the RPMs both point at a commit that already contains the current entry.
+  # for the RPM packages both point at a commit that already contains the current entry.
   # If a later build fails, the entry remains as a build record and is reused on
   # the next attempt; this is preferable to a tag whose changelog is one release
   # behind.
   prepare:
     needs: check-version
     if: needs.check-version.outputs.should_build == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     outputs:
@@ -141,10 +141,10 @@ jobs:
           git push origin "HEAD:$GITHUB_REF_NAME"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  # Build once per architecture on EL10. The spec has no dist tag, so each
-  # resulting RPM is generic. Only that arch's sources are fetched, so no giant
-  # all-arch SRPM needs to be built or shuttled between jobs. The release
-  # publishes only the RPMs (plus checksums).
+  # Build once per architecture in the latest CentOS Stream container. The spec
+  # has no dist tag, so each resulting RPM package is generic. Only that arch's sources
+  # are fetched, so no giant all-arch SRPM needs to be built or shuttled between
+  # jobs. The release publishes only the RPM packages (plus checksums).
   build:
     needs: [check-version, prepare]
     if: needs.check-version.outputs.should_build == 'true'
@@ -152,27 +152,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: quay.io/centos/centos:stream10
+          - image: quay.io/centos/centos:latest
             srcarch: amd64
             arch: x86_64
-            runner: ubuntu-24.04
-          - image: quay.io/centos/centos:stream10
+            runner: ubuntu-26.04
+          - image: quay.io/centos/centos:latest
             srcarch: arm64
             arch: aarch64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     runs-on: ${{ matrix.runner }}
     container:
       image: ${{ matrix.image }}
-      # Mount the runner's large /mnt when present. The runner temp path cannot
-      # be used here (the runner context is unavailable in container options),
-      # so the build falls back to the container's /tmp when /mnt is smaller.
+      # Mount the runner's /mnt (ephemeral scratch disk) when present so the
+      # scratch step below can use it if it has more free space. /mnt is not
+      # guaranteed on every runner, so the build falls back to /tmp otherwise.
       options: -v /mnt:/mnt
     env:
       VERSION: ${{ needs.check-version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Install build tooling
-        # The minimal Stream 10 image already provides coreutils-single and curl,
+        # The minimal CentOS image already provides coreutils-single and curl,
         # so the commands used here are available. Installing the full coreutils
         # package is avoided because it conflicts with coreutils-single.
         run: dnf install -y rpm-build systemd-rpm-macros zstd tar gzip findutils grep gawk git-core jq
@@ -198,10 +198,10 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.commit }}
 
-      - name: Fetch sources and build RPMs
+      - name: Fetch sources and build RPM packages
         run: bash scripts/build.sh --arch "${{ matrix.srcarch }}" --rpm-only --topdir "${{ steps.scratch.outputs.topdir }}" "$VERSION"
 
-      - name: Collect RPMs and checksums
+      - name: Collect RPM packages and checksums
         env:
           CI_TOPDIR: ${{ steps.scratch.outputs.topdir }}
           ARTIFACT_DIR: ${{ steps.scratch.outputs.artifact_dir }}
@@ -225,7 +225,7 @@ jobs:
   release:
     needs: [check-version, prepare, build]
     if: needs.check-version.outputs.should_build == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     env:
@@ -248,7 +248,7 @@ jobs:
           mkdir -p "$dir"
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
-      - name: Download built RPMs
+      - name: Download built RPM packages
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: rpms-*
@@ -273,7 +273,7 @@ jobs:
             --title "Ollama v${VERSION}" \
             --notes-file "${{ steps.scratch.outputs.dir }}/notes.md"
 
-      - name: Upload RPMs and checksums
+      - name: Upload RPM packages and checksums
         run: |
           gh release upload "v${VERSION}" \
             --repo "$GITHUB_REPOSITORY" \

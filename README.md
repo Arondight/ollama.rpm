@@ -1,6 +1,6 @@
 # ollama.rpm
 
-Unofficial Ollama RPM packages for **x86_64** and **aarch64**, built from the official upstream release binaries. Install the published RPMs from the GitHub Releases page, or build locally with the scripts.
+Unofficial Ollama RPM packages for **x86_64** and **aarch64**, built from the official upstream release binaries. Install the published RPM packages from the GitHub Releases page, or build locally with the scripts.
 
 The packages require **glibc 2.28+** and **systemd**, and install with `dnf` or `zypper`. EL7 and non-glibc distributions are not supported.
 
@@ -8,7 +8,7 @@ For DEB-based distributions, see [ollama.deb](https://github.com/Arondight/ollam
 
 ## Install a released package
 
-Download the RPMs and the matching `SHA256SUMS-<arch>.txt` from the latest GitHub Release, verify the checksums, then install the base package:
+Download the RPM packages and the matching `SHA256SUMS-<arch>.txt` from the latest GitHub Release, verify the checksums, then install the base package:
 
 ```sh
 sha256sum -c SHA256SUMS-<arch>.txt
@@ -17,7 +17,7 @@ sudo dnf install ./ollama-<version>-1.<arch>.rpm
 
 On openSUSE, use `sudo zypper install --allow-unsigned-rpm` instead. `<arch>` is `x86_64` or `aarch64`.
 
-The RPMs are unsigned. `dnf` installs local unsigned RPMs with the default `localpkg_gpgcheck=0`; add `--setopt=localpkg_gpgcheck=0` only if you have enabled local package GPG checking. `zypper` requires `--allow-unsigned-rpm` for unsigned local RPMs.
+The RPM packages are unsigned. `dnf` installs local unsigned RPM packages with the default `localpkg_gpgcheck=0`; add `--setopt=localpkg_gpgcheck=0` only if you have enabled local package GPG checking. `zypper` requires `--allow-unsigned-rpm` for unsigned local RPM packages.
 
 Optional GPU-backend supplements require the base package:
 
@@ -55,7 +55,7 @@ scripts/build.sh --no-fetch <version>   # reuse sources already downloaded
 scripts/build.sh --help                 # full option reference
 ```
 
-RPMs are written under `~/rpmbuild/RPMS/` (or the directory passed with `--topdir`). Only the sources for the selected architecture and variants are downloaded. `--no-fetch` never touches the network; with no `<version>` it reads the cached version stamp.
+RPM packages are written under `~/rpmbuild/RPMS/` (or the directory passed with `--topdir`). Only the sources for the selected architecture and variants are downloaded. `--no-fetch` never touches the network; with no `<version>` it reads the cached version stamp.
 
 ### Source package workflow
 
@@ -100,4 +100,4 @@ Ollama itself is MIT-licensed. The packages also bundle proprietary NVIDIA CUDA/
 
 If any license identification or notice is incomplete or inconsistent, the applicable upstream terms control; please report the discrepancy so the package metadata can be corrected. This is not legal advice.
 
-The RPMs are not GPG-signed; the attached `SHA256SUMS-*.txt` files provide integrity checking only.
+The RPM packages are not GPG-signed; the attached `SHA256SUMS-*.txt` files provide integrity checking only.
